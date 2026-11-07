@@ -7,30 +7,57 @@
 let
   cfg = config.espidf;
 
-  esp-dev = config.lib.getInput {
+  # nixpkgs-esp-dev is pinned in nix/sources.json to the head of PR #135
+  # ("Update to v6.1 with updated and working QEMU", commit 48858f2f, based on
+  # master), because that is the only place ESP-IDF 6.x exists: upstream master
+  # still defaults to v5.5.2 in pkgs/esp-idf/default.nix, and the earlier
+  # 6.0/6.0.1 attempts (#122, #125) were folded into #135. Its
+  # `"branch": "master"` in sources.json is metadata only: `niv update
+  # nixpkgs-esp-dev` follows master and silently downgrades ESP-IDF to 5.5.2.
+  esp-dev-src = config.lib.getInput {
     name = "nixpkgs-esp-dev";
     flake = false;
   };
 
+  # PR #135 does not build as-is. ESP-IDF 6.1 ships prebuilt gdb tarballs that
+  # contain one wrapper per Python ABI, among them `riscv32-esp-elf-gdb-3.14`.
+  # `tools.nix` lists 3.10/3.9/3.8/... in `autoPatchelfIgnoreMissingDeps` but
+  # not 3.14, and 26.05 has no python3.14, so auto-patchelf aborts with
+  # "libpython3.14.so.1.0 -> not found". Only that convenience wrapper is
+  # affected -- the plain `riscv32-esp-elf-gdb` links libpython3.13 -- so it
+  # gets the same treatment as its siblings. The `grep` guard makes this a
+  # no-op once the fix lands upstream.
+  esp-dev = pkgs.runCommand "nixpkgs-esp-dev-v6.1" { } ''
+    cp -r ${esp-dev-src.outPath} $out
+    chmod -R u+w $out
+    tools=$out/pkgs/esp-idf/tools.nix
+    if ! grep -q libpython3.14 "$tools"; then
+      substituteInPlace "$tools" \
+        --replace-fail '"libpython3.13.so.1.0"' '"libpython3.14.so.1.0" "libpython3.13.so.1.0"'
+    fi
+  '';
+
   # flake-compat reads ${esp-dev.outPath}/flake.nix and locks the inputs by the
   # hashes in its own flake.lock, i.e. it does *not* share this flake's inputs
   # the way `config.lib.mkFlake` does. That is exactly what is needed here,
-  # because nixpkgs-esp-dev is written against nixos-25.11 and breaks on our
-  # nixpkgs (nixpkgs-unstable, python 3.14 by default) in two places:
+  # because nixpkgs-esp-dev builds its own pkgs instance against nixos-26.05,
+  # while this flake is on nixpkgs-unstable, and sharing would break it:
   #
   #  * Its flake.nix builds its own pkgs instance with a `config` spelled out in
   #    full, including
   #
-  #      config.permittedInsecurePackages = [ "python3.13-ecdsa-0.19.1" ];
+  #      config.permittedInsecurePackages = [
+  #        "python3.13-ecdsa-0.19.1"
+  #        "python3.13-ecdsa-0.19.2"
+  #      ];
   #
   #    so nothing from this flake reaches it. Against our nixpkgs esptool's
   #    `ecdsa` is `python3.14-ecdsa-0.19.2`, which is not on that list, and
   #    evaluation aborts with "Refusing to evaluate package ... marked as
   #    insecure" — even though this flake's own config permits it.
-  #  * Its prebuilt xtensa/riscv gdb links against `libpython3.10.so.1.0`
-  #    (pkgs/esp-idf/tools.nix takes a `python310` and puts it in the tools'
-  #    RPATH), and python310 no longer exists in nixpkgs-unstable, so those
-  #    tools cannot even be patched.
+  #  * The ESP-IDF tools are prebuilt Espressif binaries that link against the
+  #    interpreter of their own toolchain (`libpython3.13.so.1.0` in 26.05).
+  #    They are patched, not built, so they cannot be moved onto our python.
   #
   # The cost is a second nixpkgs in the closure, but only the ESP tools come
   # from it; the rest of the shell stays on this flake's nixpkgs.
@@ -65,21 +92,43 @@ let
 
   # `esp-idf-full` carries both toolchain architectures (xtensa: esp32, esp32s2,
   # esp32s3; riscv: esp32c2/c3/c5/c6/c61/h2/h21/p4), the ULP assembler, openocd,
-  # the Python environment with esptool, and esp-clang. That is the only
-  # variant ESP-IDF 6.0 onwards ships, so there is no reason to offer the
-  # trimmed-down `esp-idf-xtensa`/`esp-idf-riscv` split here.
-  idf = esp-dev-outputs.packages.${pkgs.stdenv.hostPlatform.system}.esp-idf-full.override {
+  # the Python environment with esptool, and esp-clang. The `esp-idf-xtensa` /
+  # `esp-idf-riscv` variants only trim `toolsToInclude`; one shell that can
+  # target every chip is worth the larger closure here, so they are not offered.
+  idf-unwrapped = esp-dev-outputs.packages.${pkgs.stdenv.hostPlatform.system}.esp-idf-full;
+
+  idf = idf-unwrapped.override {
     extraPythonPackages =
       p: with p; [
         patch
         pillow
         (mk-qoi-conv p)
       ];
+    # ESP-IDF 6.1 ships clangd as a tool of its own instead of bundling it into
+    # `esp-clang`, but upstream's `toolsToInclude` still lists only the
+    # compiler. Starting from the tools the package resolved for itself keeps
+    # this in sync with upstream instead of duplicating the list here.
+    toolsToInclude = builtins.attrNames idf-unwrapped.tools ++ [ "esp-clangd" ];
   };
 
-  # Espressif's clang fork: the only LLVM that knows the xtensa/riscv targets.
-  # A nixpkgs `clangd` would not understand the ESP-IDF compile flags.
+  # Espressif's clang: the compiler the clangd below borrows its builtin headers
+  # from, and the only LLVM that knows the xtensa/riscv targets. A nixpkgs
+  # `clang`/`clangd` would not understand the ESP-IDF compile flags.
   esp-clang = idf.tools.esp-clang;
+
+  # The `esp-clangd` tarball contains the `clangd` binary and nothing else:
+  # clang resolves its builtin headers (`stddef.h`, `stdint.h`, ...) relative to
+  # its own binary, i.e. in `$out/esp-clangd/lib/clang/<version>/include`, which
+  # would not exist, and every `#include <stdint.h>` ends up as "file not
+  # found". The per-chip newlib/libc headers are not affected: clangd finds
+  # those next to the gcc driver it is allowed to query. Linking `esp-clang`'s
+  # `lib/clang` in is all that is needed.
+  esp-clangd = idf.tools.esp-clangd.overrideAttrs (old: {
+    postFixup = (old.postFixup or "") + ''
+      mkdir -p $out/esp-clangd/lib
+      ln -s ${esp-clang}/lib/clang $out/esp-clangd/lib/clang
+    '';
+  });
 
   # The gcc drivers clangd is allowed to query. ESP-IDF ships newlib and
   # libstdc++ inside the toolchains, so their include paths cannot be guessed --
@@ -104,7 +153,7 @@ let
   # editor configuration. Arguments given by the editor are forwarded; a
   # `--query-driver` of its own is kept and ours is added on top.
   clangd = pkgs.writeShellScriptBin "clangd" ''
-    exec ${esp-clang}/bin/clangd \
+    exec ${esp-clangd}/bin/clangd \
       --query-driver='${xtensaToolchain}/bin/*-gcc,${xtensaToolchain}/bin/*-g++,${riscvToolchain}/bin/*-gcc,${riscvToolchain}/bin/*-g++' \
       "$@"
   '';
@@ -114,7 +163,7 @@ in
     enable = lib.mkEnableOption "tools for ESP-IDF (Espressif IoT Development Framework) development";
 
     lsp.enable =
-      lib.mkEnableOption "`clangd` (Espressif's clang fork, wired to this shell's ESP-IDF toolchains)"
+      lib.mkEnableOption "`clangd` (Espressif's clangd, wired to this shell's ESP-IDF toolchains)"
       // {
         default = true;
       };
@@ -122,17 +171,14 @@ in
 
   config = lib.mkIf cfg.enable {
     # Order matters: `mkShell` appends each package's `bin` to $PATH in list
-    # order, so the *first* package wins a name collision. `idf` puts
-    # esp-clang's own `bin` on $PATH, and that directory contains a bare
+    # order, so the *first* package wins a name collision. `idf` puts the
+    # tools' `bin` directories on $PATH, and `esp-clangd`'s contains a bare
     # `clangd` (no `--query-driver`). Listed after `idf`, our wrapper would be
     # shadowed by it: the editor then starts the bare binary, clangd cannot ask
     # `xtensa-esp32-elf-gcc` for the newlib include paths, and every
     # `#include <string.h>` in an ESP-IDF project is "file not found". Hence
     # the wrapper goes first.
-    packages = lib.optional cfg.lsp.enable clangd ++ [
-      idf
-      pkgs.picocom
-      pkgs.esptool
-    ];
+
+    packages = lib.optional cfg.lsp.enable clangd ++ [ idf ];
   };
 }

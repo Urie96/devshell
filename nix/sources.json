@@ -5,10 +5,10 @@
         "homepage": null,
         "owner": "bouk",
         "repo": "arduino-indexes",
-        "rev": "2ec5ffc34311c12511a8e1dfec5d80181a2fc3f7",
-        "sha256": "0k6k792c80vl00zi95q0kczw980gbk3abd2kzqyrv7dwqa8hpgqk",
+        "rev": "5a4d5491c110e90f0a18d393cbea0293f1a627db",
+        "sha256": "0salrbjxbjrk8nfxmyl03riywgav032rqcj6n8f3vc95xik98akq",
         "type": "tarball",
-        "url": "https://github.com/bouk/arduino-indexes/archive/2ec5ffc34311c12511a8e1dfec5d80181a2fc3f7.tar.gz",
+        "url": "https://github.com/bouk/arduino-indexes/archive/5a4d5491c110e90f0a18d393cbea0293f1a627db.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "arduino-nix": {
@@ -53,10 +53,10 @@
         "homepage": "https://nixmultiverse.com/",
         "owner": "fzakaria",
         "repo": "nixpkgs-multiverse",
-        "rev": "5f6ab42a3824515c3e08a2bfd5577e3ea2951c7a",
-        "sha256": "0yjrjg0yxzykmf5q2wr7zvfzrhw7jxxm6nifki166rnd9859xnjb",
+        "rev": "929126dd8a1af49514995dac0c6cfca7d6a5abc9",
+        "sha256": "0vnwzdwhrbd7pqssas5m2dd71ic19asaggmkdm0h883xwby36n5v",
         "type": "tarball",
-        "url": "https://github.com/fzakaria/nixpkgs-multiverse/archive/5f6ab42a3824515c3e08a2bfd5577e3ea2951c7a.tar.gz",
+        "url": "https://github.com/fzakaria/nixpkgs-multiverse/archive/929126dd8a1af49514995dac0c6cfca7d6a5abc9.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "nixpkgs-esp-dev": {
@@ -65,10 +65,10 @@
         "homepage": "",
         "owner": "mirrexagon",
         "repo": "nixpkgs-esp-dev",
-        "rev": "5287d6e1ca9e15ebd5113c41b9590c468e1e001b",
-        "sha256": "12mhbc5r5k5ng2361184blfgn58hiqpla7mjrk6ppy0xjsnpaqa1",
+        "rev": "48858f2f1292ce29a763b02b0aef707ced8b9a94",
+        "sha256": "01k1yb7gj0i2ibw7p8zdvxlch1yls8gbpi2saffprpmv7hndczc7",
         "type": "tarball",
-        "url": "https://github.com/mirrexagon/nixpkgs-esp-dev/archive/5287d6e1ca9e15ebd5113c41b9590c468e1e001b.tar.gz",
+        "url": "https://github.com/mirrexagon/nixpkgs-esp-dev/archive/48858f2f1292ce29a763b02b0aef707ced8b9a94.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "systems": {

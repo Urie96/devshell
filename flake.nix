@@ -113,6 +113,11 @@
               '';
             }
           ];
+          test = shellFor [
+            {
+              espidf.enable = true;
+            }
+          ];
         }
       );
 
