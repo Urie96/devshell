@@ -104,6 +104,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # `cargo` shells out to the C compiler to link, and `-sys` crates do the
+    # same from their build scripts. The devshell default, `stdenvNoCC`, has no
+    # compiler at all, so the shell is built on the real stdenv, which puts
+    # `cc` (and its setup hooks) on PATH. `mkDefault` leaves an explicit
+    # `stdenv = ...` in the consuming module authoritative.
+    stdenv = lib.mkDefault pkgs.stdenv;
+
     packages = [
       cfg.package
     ]

@@ -28,7 +28,7 @@
         type = types.package;
         description = "The stdenv to use for the developer environment.";
         default = pkgs.stdenvNoCC;
-        defaultText = lib.literalExpression "pkgs.stdenv";
+        defaultText = lib.literalExpression "pkgs.stdenvNoCC";
       };
 
       overlays = lib.mkOption {
