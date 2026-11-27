@@ -75,6 +75,7 @@
             };
           }
         ];
+        rust = [ { languages.rust.enable = true; } ];
         dart = [ { languages.dart.enable = true; } ];
         android = [ { android.enable = true; } ];
         arduino = [ { arduino.enable = true; } ];
